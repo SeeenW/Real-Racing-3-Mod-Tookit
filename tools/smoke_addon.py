@@ -859,6 +859,17 @@ def _simple_materials_textured():
     other = imported(2)
     blue = other["ext"][0]
     assert "_ext_blue" in blue, f"paint 2 should be the blue scheme, got {blue}"
+
+    # Node *names* are UI labels: a Chinese build calls the shader 原理化 BSDF, and
+    # looking it up by the English name found nothing - no texture node, no link.
+    probe = bpy.data.materials.new("rr3_smoke_locale")
+    probe.use_nodes = True
+    real = next(n for n in probe.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
+    real.name = "原理化 BSDF"
+    found_bsdf = addon._bsdf_of(probe.node_tree)
+    assert found_bsdf is not None and found_bsdf.name == real.name, \
+        "the shader is found by node type, not by its English name"
+    bpy.data.materials.remove(probe)
     return f"{len(found)} tags textured and linked, paint scheme follows"
 
 

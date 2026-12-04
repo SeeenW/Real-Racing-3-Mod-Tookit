@@ -121,6 +121,22 @@ def _hex_color(name: str):
 _ALPHA_CACHE: dict = {}
 
 
+def _bsdf_of(nt):
+    """The Principled BSDF of a node tree, whatever language Blender speaks.
+
+    Node *names* are the UI labels, so on a Chinese build the shader is called
+    "原理化 BSDF" and ``nodes.get("Principled BSDF")`` returns None.  Every
+    material the add-on built on such a machine came out with no texture node and
+    nothing wired to Base Color - the atlases were decoded and packed, they just
+    had nowhere to go.  The node *type* is stable across languages; that is what
+    to look at.
+    """
+    node = nt.nodes.get("Principled BSDF")
+    if node is not None and node.type == "BSDF_PRINCIPLED":
+        return node
+    return next((n for n in nt.nodes if n.type == "BSDF_PRINCIPLED"), None)
+
+
 def _image_alpha(image):
     """``(uses_alpha, mode)`` for an image, measured and cached.
 
@@ -218,7 +234,7 @@ def _get_material(name: str, image=None):
         mat.use_nodes = True
         rgba = _hex_color(name)
         mat.diffuse_color = rgba
-        bsdf = mat.node_tree.nodes.get("Principled BSDF")
+        bsdf = _bsdf_of(mat.node_tree)
         if bsdf is not None:
             bsdf.inputs["Base Color"].default_value = rgba
             if "Roughness" in bsdf.inputs:
@@ -226,11 +242,16 @@ def _get_material(name: str, image=None):
             if "Metallic" in bsdf.inputs:
                 bsdf.inputs["Metallic"].default_value = 0.1
     if image is not None and mat.node_tree is not None:
-        bsdf = mat.node_tree.nodes.get("Principled BSDF")
+        bsdf = _bsdf_of(mat.node_tree)
         tex = next((n for n in mat.node_tree.nodes if n.type == "TEX_IMAGE"), None)
         if tex is None and bsdf is not None:
             tex = mat.node_tree.nodes.new("ShaderNodeTexImage")
             tex.extension = "REPEAT"
+            # Put it where a reader expects it: left of the shader, so the
+            # material is legible without dragging nodes around first.
+            tex.location = (bsdf.location.x - 320, bsdf.location.y)
+            if image is not None:
+                tex.label = image.name
             nt = mat.node_tree
             # Drop whatever else was feeding Base Color, otherwise a material
             # reused across imports keeps the first car's atlas and this one is
@@ -1207,7 +1228,7 @@ def _build_preset_material(name: str, presets, active: int = 0):
     mat.use_nodes = True
     nt = mat.node_tree
     out = next((n for n in nt.nodes if n.type == "OUTPUT_MATERIAL"), None)
-    default_bsdf = nt.nodes.get("Principled BSDF")
+    default_bsdf = _bsdf_of(nt)
     if default_bsdf is not None:
         nt.nodes.remove(default_bsdf)
 

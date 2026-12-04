@@ -1948,3 +1948,25 @@ with `ext` following the scheme - paint 1 -> `..._ext_red`, paint 2 ->
 rotor, chassis and even `headlight_glow` now resolve to `vehicles/common`.
 
 Smoke: 26 steps (new "name-colour materials texture every tag").
+
+## Round O: the texture nodes that only existed in English
+
+Reported after the fix in Round N: "the atlases load now, but the material has no
+texture node and nothing wired to the colour input".
+
+- [x] **Node names are UI labels.** On a Chinese build the shader is called
+  `原理化 BSDF`, so `mat.node_tree.nodes.get("Principled BSDF")` returns `None` -
+  and every material the add-on built there came out with no
+  `ShaderNodeTexImage` and no link into `Base Color`.  The atlases were decoded
+  and packed the whole time; they had nowhere to go.  Measured: 12 of 12
+  materials in `simple` mode and 35 of 35 in `game` mode were missing the node
+  before, all complete after.
+- [x] `_bsdf_of(nt)` looks the shader up by **node type** (`BSDF_PRINCIPLED`),
+  with the old name lookup as a fast path.  Socket names are stable across
+  languages, so `inputs["Base Color"]` was never the problem.
+- [x] The same lookup is used by the game-material presets (`default_bsdf`), which
+  were equally broken on a localized build.
+- [x] The texture node is now placed left of the shader and labelled with the
+  image name, so a material reads correctly the moment it is opened.
+- [x] Smoke: the name-colour step renames the shader to `原理化 BSDF` and asserts
+  the helper still finds it.
