@@ -139,7 +139,7 @@
 | `wheel_scale` | 1.0 | 在 `wheel_size` 之上再乘的手动倍率（0.2–4.0） |
 | `rear_tyre_width` | 开 | 后轮只有更宽轮辋、没有独立后轮胎时，按轮辋宽度比拉宽后轮胎 |
 | `brakes` | 开 | 一起装刹车盘和卡钳（只有 LOD A / B 有这两个网格） |
-| `materials` | simple | `simple` = 按名字生成的假色 + 图集贴图；`game` = 读 `materials.bin` + 涂装表，**一个材质槽、每涂装一套预设** |
+| `materials` | simple | `simple` = 按名字生成的假色 + 该 tag 解析到的图集（含涂装文件与 `vehicles/common` 的共享图集）；`game` = 读 `materials.bin` + 涂装表，**一个材质槽、每涂装一套预设** |
 | `paint` | -1 | 默认把哪个预设连到 Material Output（-1 = 第 0 套）；只对 `materials=game` 有效 |
 | `material_depot` | 空 | 装 `materials/materials.bin` 的目录。留空则从车目录向上找 8 层；车被拷出 depot 时填这里 |
 | `separate_damage` | 开 | 把 `*_DAMAGE` / `*_BROKEN_*` 损伤件放进 `<车名>_LOD<X>_damaged` 子集合 |
@@ -273,6 +273,19 @@
 >
 > 玻璃那套固定 `Alpha = 0.35` 的兜底只在贴图**没有**可用 alpha 时才生效。材质上会打
 > `rr3_alpha_from_texture = True`。
+
+> **`materials=simple` 现在会给每个 tag 找到贴图**：以前它只在车身目录里找
+> `<车>_<tag>.dxt.dds.z`，19 个 tag 里只覆盖到 8 个——涂装在 `<车>/livery/`、
+> 每涂装变体是 `<车>_misc_<方案>`、而玻璃/轮胎/刹车盘/底盘/内饰块**根本不是逐车美术**，
+> 是 `default.liveries.bin.nct` 里指向 `vehicles/common/` 的共享图集。所以「名字假色 + tag 图集」
+> 导出来车身和玻璃都是没贴图的。
+>
+> 现在走游戏自己的解析链（没有 `materials.bin` 那一步）：`tag → 涂装覆盖 → 车表 → default 表`
+> → 磁盘文件，找不到再退回 `<车>_<atlas>` 直查。实测 Chiron LOD A：**12 个 tag 全部有图且都接在
+> Base Color 上**，其中 `windows`/`tyre`/`rotor`/`chassis`/`scratches` 来自 `common`，
+> `ext`/`misc` 跟随 `paint` 选的那套涂装（-1 = 第 0 套，和 `game` 模式一致）。
+> 顺带修掉一个连线问题：材质按游戏材质名复用（比如 `Vehicle Exterior_mm_ext`），第二次导入时
+> 只换了 `tex.image` 却没重接，于是「贴图明明加载了但不显示」——现在会先摘掉别的 Base Color 连线再连。
 
 > **为什么需要 `wheel_size`**：游戏里的轮子网格是**一个 0.60 m 的通用模板**，每台车加载时
 > 按自己的轮胎直径径向拉伸（只拉 y/z，宽度不动）。全库 463 台车的模板半径变异系数只有

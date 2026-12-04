@@ -803,6 +803,68 @@ def _weld_keeps_creases():
 step("welding keeps the creases a plain weld loses", _weld_keeps_creases)
 
 
+def _simple_materials_textured():
+    """Name-colour mode textures every tag, and follows the paint scheme.
+
+    It used to look only for ``<car>_<tag>`` next to the body, which covered 8 of
+    the 19 tags: no paint (that file is in ``livery/``), no glass, tyres, discs or
+    chassis (those live in ``vehicles/common`` and are named by the livery
+    tables).  Measured on the Chiron before the fix: 4 tags with a texture, none
+    of them linked to Base Color on the reused materials.
+    """
+    depot = os.environ.get(
+        "RR3_DEPOT",
+        r"E://DXT_480x320+960x640+2048x1536数据包-Build260716//files//.depot")
+    car = "2018_bugatti_chiron_sport"
+    src = os.path.join(depot, "vehicles", car, f"{car}_a.m3g")
+    if not os.path.isfile(src):
+        return "skipped (no depot)"
+
+    wanted = ("ext", "misc", "badges", "cab", "lights", "wheel", "windows",
+              "tyre", "rotor", "chassis", "scratches")
+
+    def imported(paint):
+        bpy.ops.wm.read_factory_settings(use_empty=True)
+        bpy.ops.import_scene.rr3_vehicle(filepath=src, lod="A", textures=True,
+                                         animate=False, import_anchors=False,
+                                         materials="simple", paint=paint)
+        found = {}
+        for ob in bpy.data.objects:
+            if ob.type != "MESH":
+                continue
+            for slot in ob.material_slots:
+                mat = slot.material
+                if mat is None or mat.node_tree is None:
+                    continue
+                tag = (mat.name or "").rpartition("_mm_")[-1]
+                if tag in found:
+                    continue
+                tex = next((n for n in mat.node_tree.nodes if n.type == "TEX_IMAGE"), None)
+                base = mat.node_tree.nodes.get("Principled BSDF")
+                linked = bool(tex and tex.image and base and any(
+                    link.from_socket == tex.outputs["Color"]
+                    and link.to_socket == base.inputs["Base Color"]
+                    for link in mat.node_tree.links))
+                found[tag] = (tex.image.name if tex and tex.image else None, linked)
+        return found
+
+    found = imported(1)
+    missing = [t for t in wanted if not found.get(t, (None, False))[0]]
+    unlinked = [t for t, (name, linked) in found.items() if name and not linked]
+    assert not missing, f"no texture for {missing}"
+    assert not unlinked, f"texture loaded but not linked for {unlinked}"
+    red = found["ext"][0]
+    assert "_ext_red" in red, f"paint 1 should be the red scheme, got {red}"
+
+    other = imported(2)
+    blue = other["ext"][0]
+    assert "_ext_blue" in blue, f"paint 2 should be the blue scheme, got {blue}"
+    return f"{len(found)} tags textured and linked, paint scheme follows"
+
+
+step("name-colour materials texture every tag", _simple_materials_textured)
+
+
 print()
 if fails:
     print(f"SMOKE TEST: {len(fails)} FAILURE(S): {fails}")

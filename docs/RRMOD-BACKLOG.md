@@ -1903,3 +1903,48 @@ Docs corrected in `rr3_blender_addon/README.md` (the old "frozen, explode" note 
 replaced by the table above), `docs/插件使用手册.md` (task A note + two rows in the
 troubleshooting table).  Smoke: the normals step now asserts every mesh arrives
 baked and the tyre lands within 1 deg of the file.
+
+## Round N: the name-colour mode was texturing four tags out of nineteen
+
+Reported as "`materials=simple` loads the atlases but never links them, and it
+loads neither the paint nor the `vehicles/common` ones".
+
+### Why
+
+- **The lookup was far too narrow.** `_load_atlas_images` looked only for
+  `<car>_<tag>.dxt.dds.z` *next to the body*.  Of the 19 tags in the table that
+  covers 8: the paint atlas is in `<car>/livery/`, the per-scheme variants are
+  `<car>_misc_<scheme>`, and glass, tyre, rotor, chassis, scratches and the
+  interior swatches are not per-car art at all - they are rows in
+  `default.liveries.bin.nct` pointing at `vehicles/common/`.
+- **The materials that were cached never got re-wired.** A material is reused by
+  its game name (`Vehicle Exterior_mm_ext`, `Car Windows_mm_windows` ...), so the
+  second mesh only swapped `tex.image` on an existing node whose Base Color link
+  had been made by an earlier import - or never made at all.
+- **The body took a different loader call.** The vehicle importer decoded its own
+  image set (with the paint scheme) and then called `import_m3g_file` for the
+  body, which built a *second* set with the default scheme.  Wheels followed the
+  chosen paint, the body wore scheme 0 - which is why "changing the paint scheme
+  did nothing" on a `simple` import.
+
+### Fix
+
+- [x] Resolve every tag through the game's own chain, minus `materials.bin`:
+      `carmatlib.texture_path_for_tag` (paint override -> car row -> default
+      table) -> `resolve_texture`, falling back to the old `<car>_<atlas>` lookup.
+      `vehicles/common` therefore arrives for free, and the paint scheme is part
+      of the answer.
+- [x] `images` is keyed by **tag**, not by atlas name - several tags share no
+      atlas name of their own.
+- [x] Wiring is idempotent: before linking, any other link into Base Color is
+      removed, so a reused material cannot keep the previous car's atlas.
+- [x] `import_m3g_file` takes `images=`; the vehicle importer passes its own set,
+      so the body and the wheels paint from the same scheme.
+- [x] `paint` now matters in `simple` mode too (`-1` = scheme 0, as in `game`).
+
+Measured on the Chiron LOD A: **12 tags textured and linked** (was 4, unlinked),
+with `ext` following the scheme - paint 1 -> `..._ext_red`, paint 2 ->
+`..._ext_blue`.  The standalone `.m3g` importer benefits as well: its glass, tyre,
+rotor, chassis and even `headlight_glow` now resolve to `vehicles/common`.
+
+Smoke: 26 steps (new "name-colour materials texture every tag").

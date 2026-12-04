@@ -231,10 +231,28 @@ def _get_material(name: str, image=None):
         if tex is None and bsdf is not None:
             tex = mat.node_tree.nodes.new("ShaderNodeTexImage")
             tex.extension = "REPEAT"
-            mat.node_tree.links.new(tex.outputs["Color"], bsdf.inputs["Base Color"])
+            nt = mat.node_tree
+            # Drop whatever else was feeding Base Color, otherwise a material
+            # reused across imports keeps the first car's atlas and this one is
+            # merely attached to the node tree without being drawn - which is
+            # exactly the "textures are loaded but nothing shows" report.
+            for link in list(nt.links):
+                if link.to_socket == bsdf.inputs["Base Color"]:
+                    nt.links.remove(link)
+            nt.links.new(tex.outputs["Color"], bsdf.inputs["Base Color"])
         if tex is not None:
             tex.image = image
             tex.extension = "REPEAT"
+            if bsdf is not None:
+                nt = mat.node_tree
+                wired = any(link.from_socket == tex.outputs["Color"]
+                            and link.to_socket == bsdf.inputs["Base Color"]
+                            for link in nt.links)
+                if not wired:
+                    for link in list(nt.links):
+                        if link.to_socket == bsdf.inputs["Base Color"]:
+                            nt.links.remove(link)
+                    nt.links.new(tex.outputs["Color"], bsdf.inputs["Base Color"])
             _wire_alpha(mat, tex, bsdf, image)
     return mat
 
@@ -576,8 +594,11 @@ def _build_mesh_object(md, scale: float, convert: bool, coll, offset=(0.0, 0.0, 
 
     mat_name = md.material_name or "rr3_material"
     tag = (mat_name or "").rpartition("_mm_")[2]
-    atlas = texturelib.atlas_for_tag(tag) if images is not None else None
-    image = images.get(atlas) if atlas else None
+    # The loader keys its images by tag now, not by atlas name: several tags have
+    # no atlas of their own (``ext`` is the paint scheme's file, ``tyre`` and
+    # ``windows`` come from vehicles/common) and the atlas name alone could not
+    # tell them apart.
+    image = images.get(tag) if images else None
     me.materials.append(_get_material(mat_name, image))
 
     ob = bpy.data.objects.new(md.name or "rr3_mesh", me)
@@ -926,17 +947,62 @@ def _image_for_path(path: str, cache: dict):
     return img
 
 
-def _load_atlas_images(car_dir: str) -> dict:
-    """Decode every atlas a material tag may need into Blender images."""
-    images = {}
-    cache = {}
-    for atlas in sorted({a for a in texturelib.TAG_ATLAS.values() if a}):
-        path = texturelib.find_atlas(car_dir, atlas)
-        if not path:
+def _load_atlas_images(car_dir: str, car: str | None = None,
+                       paint: int = -1) -> dict:
+    """``tag -> image`` for the name-colours material mode.
+
+    The first version of this only looked for ``<car>_<tag>.dxt.dds.z`` next to
+    the body, which silently covered just eight of the nineteen tags: the paint
+    atlas lives in ``<car>/livery/``, the per-scheme variants are
+    ``<car>_misc_<scheme>`` in the car folder, and glass, tyres, discs, the
+    chassis and the interior swatches are not per-car art at all - they are rows
+    in the livery tables pointing into ``vehicles/common``.  So a "name colours +
+    tag atlas" import came out with untextured paint, glass and tyres even though
+    the atlases were sitting right there.
+
+    The route is the game's own, minus ``materials.bin``: resolve the tag through
+    :func:`carmatlib.texture_path_for_tag` (paint override -> car row -> the
+    default table), then fall back to the plain ``<car>_<atlas>`` lookup for cars
+    whose livery file is missing.
+
+    ``paint`` picks the scheme (``-1`` = the first one, the same default the game
+    material mode uses), which is what decides ``ext`` and the ``misc`` variant.
+    """
+    images: dict = {}
+    cache: dict = {}
+    depot = gamematlib.find_depot(car_dir) if car else None
+    L = table = default = None
+    if depot:
+        try:
+            L = liverylib.load_car(depot, car)
+        except Exception:  # noqa: BLE001 - no livery file: the plain lookup runs
+            L = None
+        try:
+            table = liverylib.load_slot_table(depot)
+        except Exception:  # noqa: BLE001
+            table = None
+        try:
+            default = liverylib.load_default(depot)
+        except Exception:  # noqa: BLE001 - the table is optional
+            default = None
+
+    for tag, atlas in texturelib.TAG_ATLAS.items():
+        path = None
+        if L is not None and table is not None:
+            internal = carmatlib.texture_path_for_tag(
+                L, table, tag, paint if paint >= 0 else 0, default)
+            if internal:
+                path = carmatlib.resolve_texture(depot, car, internal)
+                if path is None:
+                    # the tables are inconsistent about the livery/ prefix
+                    path = carmatlib.resolve_texture(depot, "", internal)
+        if path is None and atlas:
+            path = texturelib.find_atlas(car_dir, atlas)
+        if path is None:
             continue
         img = _image_for_path(path, cache)
         if img is not None:
-            images[atlas] = img
+            images[tag] = img
     return images
 
 
@@ -1454,6 +1520,7 @@ def import_m3g_file(
     textures: bool = True,
     collection=None,
     file_normals: bool = True,
+    images=None,
 ):
     m = m3glib.M3G(filepath)
     stem = os.path.splitext(os.path.basename(filepath))[0]
@@ -1462,7 +1529,13 @@ def import_m3g_file(
     # behind and the next one with the same name lands in ``.001``.
     coll = collection if collection is not None else _collection(stem)
 
-    images = _load_atlas_images(os.path.dirname(os.path.abspath(filepath))) if textures else None
+    if images is None and textures:
+        # The vehicle importer already decoded the set (with the paint scheme it
+        # was asked for) and hands it in: building a second one here is how the
+        # body ended up wearing scheme 0's paint while the wheels wore the
+        # chosen one.
+        car_dir, car, _lod = car_from_path(filepath)
+        images = _load_atlas_images(car_dir, car)
     objs = []
     meshes = geometrylib.all_meshes(m)
     for i, md in enumerate(meshes):
@@ -1838,7 +1911,7 @@ def import_vehicle_file(car_dir: str, car: str, *, lod: str = "A",
 
     coll = _collection(f"{car}_LOD{lod}" if not standalone else f"{car}_{lod}",
                        parent_collection)
-    images = _load_atlas_images(car_dir) if textures else None
+    images = _load_atlas_images(car_dir, car, paint) if textures else None
     cm = _axis_matrix(convert_axes)
     # vertical trim: model +Y, compensates the .points datum (about 1 cm)
     dy_bl = cm @ Vector((0.0, height_adjust, 0.0))
@@ -1858,7 +1931,8 @@ def import_vehicle_file(car_dir: str, car: str, *, lod: str = "A",
 
     body = import_m3g_file(plan.body_file, convert_axes=convert_axes,
                            import_anchors=False, textures=textures,
-                           collection=coll, file_normals=file_normals)
+                           collection=coll, file_normals=file_normals,
+                           images=images)
     body_objs = {md.name: ob for md, ob in zip(body["meshes"], body["objects"])}
 
     # Wrecked panels (``*_DAMAGE``) and smashed glass / lenses (``*_BROKEN``)
@@ -3282,8 +3356,9 @@ class IMPORT_OT_rr3_vehicle(Operator, ImportHelper):
         name="Materials",
         items=[
             ("simple", "Name colours + tag atlas",
-             "The old behaviour: a colour hashed from the material name, plus "
-             "the atlas the mesh tag points at. One material per mesh"),
+             "A colour hashed from the material name, plus the atlas the mesh "
+             "tag resolves to - including the paint scheme's file and the shared "
+             "ones in vehicles/common. One material per mesh, no game shader"),
             ("game", "Game materials, one shader per paint",
              "Read the game's own data: the livery table gives each mesh its "
              "material per paint scheme and materials.bin gives that material's "
