@@ -1,0 +1,21 @@
+{
+  "name": "Peach",
+  "accent": "#ff8f6b",
+  "accent2": "#ffb86b",
+  "text": "#3a231d",
+  "muted": "#7d5f57",
+  "ok": "#1f9d6b",
+  "warn": "#b7791f",
+  "bad": "#d6455b",
+  "backdrop": "#ffe9dc,#ffe3e6,#fff1d6",
+  "glass": "0.48",
+  "glass2": "0.70",
+  "stroke": "0.64",
+  "radius": "15px",
+  "radius2": "10px",
+  "shadow": "0.19",
+  "glow": "0.48",
+  "font": "Segoe UI Light",
+  "size": "13px",
+  "dark": false
+}

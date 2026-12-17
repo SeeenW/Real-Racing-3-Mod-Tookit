@@ -118,8 +118,7 @@ class CarPickerDialog(QDialog):
         self.picture = QLabel()
         self.picture.setAlignment(Qt.AlignCenter)
         self.picture.setMinimumHeight(150)
-        self.picture.setStyleSheet(
-            "background:#f4f4f6; border:1px solid #ddd; border-radius:4px;")
+        self.picture.setObjectName("picture")
         self.picture.setText("(no picture)")
         slay.addWidget(self.picture)
         self.facts = W.KeyValue()
@@ -263,8 +262,7 @@ class TrackPickerDialog(QDialog):
         self.picture = QLabel()
         self.picture.setAlignment(Qt.AlignCenter)
         self.picture.setMinimumHeight(160)
-        self.picture.setStyleSheet(
-            "background:#f4f4f6; border:1px solid #ddd; border-radius:4px;")
+        self.picture.setObjectName("picture")
         self.picture.setText("(no picture)")
         slay.addWidget(self.picture)
         self.facts = W.KeyValue()

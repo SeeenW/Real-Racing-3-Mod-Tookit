@@ -121,7 +121,7 @@ class MusicPage(QWidget):
             bh.setSpacing(6)
             tag = QLabel(label)
             tag.setFixedWidth(104)
-            tag.setStyleSheet("color:#666;")
+            tag.setObjectName("mutedTag")
             bh.addWidget(tag)
             combo = QComboBox()
             combo.setEditable(False)

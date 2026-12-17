@@ -79,8 +79,7 @@ class BrandDialog(QDialog):
         self.preview = QLabel("(no picture)")
         self.preview.setAlignment(Qt.AlignCenter)
         self.preview.setMinimumHeight(90)
-        self.preview.setStyleSheet(
-            "background:#f4f4f6; border:1px solid #ddd; border-radius:4px;")
+        self.preview.setObjectName("picture")
         lay.addWidget(self.preview)
 
         self.note = W.muted(
@@ -203,8 +202,7 @@ class BrandsPage(QWidget):
         self.picture = QLabel()
         self.picture.setAlignment(Qt.AlignCenter)
         self.picture.setMinimumHeight(140)
-        self.picture.setStyleSheet(
-            "background:#f4f4f6; border:1px solid #ddd; border-radius:4px;")
+        self.picture.setObjectName("picture")
         self.picture.setText("(no brand chosen)")
         slay.addWidget(self.picture)
         self.facts = W.KeyValue()

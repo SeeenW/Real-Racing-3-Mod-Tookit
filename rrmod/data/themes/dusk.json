@@ -1,0 +1,21 @@
+{
+  "name": "Dusk",
+  "accent": "#7aa8ff",
+  "accent2": "#c084fc",
+  "text": "#e8edf5",
+  "muted": "#9aa8bd",
+  "ok": "#3fb984",
+  "warn": "#d9a441",
+  "bad": "#f0627a",
+  "backdrop": "#1b2233,#262a45,#33264a",
+  "glass": "0.58",
+  "glass2": "0.76",
+  "stroke": "0.12",
+  "radius": "12px",
+  "radius2": "8px",
+  "shadow": "0.42",
+  "glow": "0.58",
+  "font": "Segoe UI Light",
+  "size": "13px",
+  "dark": true
+}

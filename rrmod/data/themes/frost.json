@@ -1,0 +1,21 @@
+{
+  "name": "Frost",
+  "accent": "#5aa9ff",
+  "accent2": "#a78bfa",
+  "text": "#1d2b3a",
+  "muted": "#5b6b7c",
+  "ok": "#1f9d6b",
+  "warn": "#b7791f",
+  "bad": "#d6455b",
+  "backdrop": "#d6ecff,#e4e0ff,#ffe0ec",
+  "glass": "0.46",
+  "glass2": "0.68",
+  "stroke": "0.62",
+  "radius": "12px",
+  "radius2": "8px",
+  "shadow": "0.20",
+  "glow": "0.50",
+  "font": "Segoe UI Light",
+  "size": "13px",
+  "dark": false
+}

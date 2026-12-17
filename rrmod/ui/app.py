@@ -40,8 +40,10 @@ from . import publishui
 from . import seriesui
 from . import editing
 from . import historyui
+from . import regions as regionlib
 from . import settings as settingslib
 from . import texui
+from . import theme as themelib
 from . import translate
 from . import widgets as W
 from . import worker as workerlib
@@ -189,6 +191,9 @@ class MainWindow(QMainWindow):
         self.reference = reference
         self._closing = False
         self.editor = None
+        self.theme_name = settingslib.get("theme", "") or "frost"
+        self._theme_actions = {}
+        self.regions = None
 
         self.tabs = QTabWidget()
         self.cars = cars.CarsPage()
@@ -264,12 +269,79 @@ class MainWindow(QMainWindow):
         self._make_menu()
         self.apply_icon()
         self.statusBar().showMessage("Ready")
+        self._name_regions()
+        self._apply_theme(self.theme_name)
+        self.regions = regionlib.RegionOverlay(self)
         # Applied after the menu exists, so the tick next to the profile is right
         # from the first frame.  It only hides pages, so nothing is built twice.
         self.set_profile(self.profile_name)
 
         if install:
             self.open_install(install)
+
+    # ---- names and theme ----------------------------------------------
+    def _name_regions(self) -> None:
+        """Give the parts of the window the names the overlay draws.
+
+        Naming costs nothing visible; it is what lets a screenshot be talked
+        about later ("车辆列表", "详情操作栏") without either side having to
+        describe where something is.
+        """
+        regionlib.tag(self.menuBar(), "win.menubar")
+        regionlib.tag(self.tabs.tabBar(), "win.tabs")
+        regionlib.tag(self.statusBar(), "win.statusbar")
+        regionlib.tag(self.history, "win.history")
+        # Every page gets the same name: only the one on screen is drawn.
+        for page in self.pages.values():
+            regionlib.tag(page, "win.page")
+
+    def _apply_theme(self, name: str) -> None:
+        """Theme the whole application and remember the choice."""
+        self.theme_name = themelib.theme_id(name or "frost")
+        theme = themelib.find(self.theme_name)
+        app = QApplication.instance()
+        if app is not None:
+            themelib.apply(app, self, theme)
+        settingslib.set("theme", self.theme_name)
+        for action in getattr(self, "_theme_actions", {}).values():
+            action.setChecked(action.data() == self.theme_name)
+
+    def set_theme(self, name: str) -> None:
+        self._apply_theme(name)
+        theme = themelib.find(self.theme_name)
+        self.message(f"Theme: {theme['name']}")
+
+    def _make_theme_menu(self, parent) -> None:
+        """View -> the themes, one entry each, plus the customiser."""
+        self._theme_actions = {}
+        group = QActionGroup(self)
+        group.setExclusive(True)
+        menu = parent.addMenu("Theme")
+        for theme in themelib.all_themes():
+            a = QAction(theme["name"], self)
+            a.setCheckable(True)
+            a.setData(theme["id"])
+            a.setChecked(theme["id"] == self.theme_name)
+            a.triggered.connect(lambda _on=False, got=theme["id"]: self.set_theme(got))
+            group.addAction(a)
+            menu.addAction(a)
+            self._theme_actions[theme["id"]] = a
+        menu.addSeparator()
+        a = QAction("Customise a theme...", self)
+        a.triggered.connect(self.customise_theme)
+        menu.addAction(a)
+
+    def customise_theme(self) -> None:
+        """Open the theme editor."""
+        from . import themeui
+
+        dlg = themeui.ThemeDialog(self, self.theme_name)
+        if dlg.exec() == QDialog.Accepted:
+            self._apply_theme(dlg.chosen)
+
+    def _toggle_regions(self, on: bool) -> None:
+        if self.regions is not None:
+            self.regions.set_on(on)
 
     def convert_textures(self) -> None:
         """Open the converter, starting where the last one finished."""
@@ -325,6 +397,17 @@ class MainWindow(QMainWindow):
 
         m = self.menuBar().addMenu("&View")
         self._make_profile_menu(m)
+        m.addSeparator()
+        self._make_theme_menu(m)
+        m.addSeparator()
+        self.regions_action = QAction("Show region names", self)
+        self.regions_action.setCheckable(True)
+        self.regions_action.setShortcut("Ctrl+Shift+R")
+        self.regions_action.setToolTip(
+            "Draw a named frame round each part of the window, so a part can be "
+            "talked about by name")
+        self.regions_action.toggled.connect(self._toggle_regions)
+        m.addAction(self.regions_action)
 
         m = self.menuBar().addMenu("&Tools")
         a = QAction("Convert textures...", self)

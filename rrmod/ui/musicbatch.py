@@ -216,7 +216,7 @@ class BatchDialog(QDialog):
             row = QHBoxLayout()
             tag = QLabel(musiclib.LABELS[i])
             tag.setFixedWidth(104)
-            tag.setStyleSheet("color:#666;")
+            tag.setObjectName("mutedTag")
             row.addWidget(tag)
             combo = QComboBox()
             combo.addItem("(none)", "")

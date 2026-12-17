@@ -24,7 +24,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox,
 from .. import depot as depotlib
 from .. import edit as editlib
 from .. import share as sharelib
-from . import animui, materialui, paintui, suspui, texpane
+from . import animui, materialui, paintui, regions as regionlib, suspui, texpane
 from . import settings as settingslib
 from . import thumbcache
 from . import widgets as W
@@ -201,8 +201,7 @@ class DetailPane(QWidget):
         self.picture.setFixedWidth(240)
         self.picture.setMinimumHeight(108)
         self.picture.setMaximumHeight(130)
-        self.picture.setStyleSheet(
-            "background:#f4f4f6; border:1px solid #e2e2e6; border-radius:4px")
+        self.picture.setObjectName("picture")
         pic_col.addWidget(self.picture)
         self.pic_btn = W.button(
             "Set the preview picture...", self._set_picture,
@@ -225,7 +224,7 @@ class DetailPane(QWidget):
         titles.addLayout(self.pills)
         titles.addStretch(1)
         head.addLayout(titles, 1)
-        lay.addLayout(head)
+        lay.addWidget(regionlib.panel("cars.detail.head", head, margins=(0, 0, 0, 0)))
         self._pill_widgets = []
 
         self.tabs = QTabWidget()
@@ -295,6 +294,7 @@ class DetailPane(QWidget):
         v.setContentsMargins(0, 4, 0, 0)
         v.addWidget(self.ride)
         self.tabs.addTab(wrap, "Ride height")
+        regionlib.tag(self.tabs, "cars.detail.tabs")
         lay.addWidget(self.tabs, 1)
 
     changed = Signal()
@@ -503,7 +503,7 @@ class CarsPage(QWidget):
         bar.addWidget(self.own_geometry)
         self.refresh_btn = W.button("Rescan", self.rescan, tip="Read the install again")
         bar.addWidget(self.refresh_btn)
-        lay.addLayout(bar)
+        lay.addWidget(regionlib.panel("cars.filter", bar))
 
         # a second row of drop downs: 540 cars is too many to find by typing a
         # name when you only know the maker, or the class you want to race in
@@ -531,7 +531,7 @@ class CarsPage(QWidget):
         bar2.addStretch(1)
         self.count_label = W.muted("")
         bar2.addWidget(self.count_label)
-        lay.addLayout(bar2)
+        lay.addWidget(regionlib.panel("cars.filter2", bar2))
 
         split = QSplitter(Qt.Horizontal)
         split.setChildrenCollapsible(False)
@@ -550,6 +550,7 @@ class CarsPage(QWidget):
         self.cars = CarTable()
         self.cars.picked.connect(self._picked)
         self.vanilla = self.cars
+        regionlib.tag(self.cars, "cars.table")
         lv.addWidget(self.cars, 1)
 
         # Kept as empty, hidden widgets: ``mods`` and ``unknown`` are still
@@ -572,7 +573,7 @@ class CarsPage(QWidget):
         rv = QVBoxLayout(right)
         rv.setContentsMargins(0, 0, 0, 0)
         rv.setSpacing(6)
-        self.detail = DetailPane()
+        self.detail = regionlib.tag(DetailPane(), "cars.detail")
         self.detail.changed.connect(self.changed)
         self.detail.status.connect(self.status)
         rv.addWidget(self.detail, 1)
@@ -597,13 +598,13 @@ class CarsPage(QWidget):
                                    tip="Remove the car, its spec, its paint schemes and its manifests")
         self.delete_btn.setEnabled(False)
         actions.addWidget(self.delete_btn)
-        rv.addLayout(actions)
+        rv.addWidget(regionlib.panel("cars.actions", actions))
         split.addWidget(right)
         split.setStretchFactor(0, 3)
         split.setStretchFactor(1, 4)
         lay.addWidget(split, 1)
 
-        self.summary = W.muted("No install loaded.")
+        self.summary = regionlib.tag(W.muted("No install loaded."), "cars.summary")
         lay.addWidget(self.summary)
         self._restore_widths()
 
